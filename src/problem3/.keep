@@ -1,0 +1,88 @@
+// Here are inefficiencies and anti-patterns in WalletPage file:
+//
+// 1. `getPriority` is defined inside the component, which causes it to be re-created on every render
+//    -> Should be moved outside( in this file or in another utility file)
+//
+// 2. `blockchain` parameter uses `any` type.
+//    -> Should define a specific union type for better type safety.
+//
+// 3. Variable `lhsPriority` is used in the filter function but is never declared
+//    -> Likely a typo; should use `balancePriority` instead.
+//
+// 4. The `formattedBalances` is declared but never used
+//    -> should be removed if no need
+//
+// 5.  `prices` is not actually used in the memoized block in useMemo.
+//    -> removed if no need
+//
+// 6. `index` is used as the React `key` in the `.map()` call to generate rows.
+//    -> i'm not sure if ballance.currency is unique or not, but if it's unique, we can use ballance.currency for key instead of index
+//
+// 7. No type safety on the `WalletBalance.blockchain` field due to lack of explicit type.
+//    -> declare type for it
+
+// types.ts
+type Blockchain =
+  | "Osmosis"
+  | "Ethereum"
+  | "Arbitrum"
+  | "Zilliqa"
+  | "Neo"
+  | string;
+
+interface WalletBalance {
+  currency: string;
+  amount: number;
+  blockchain: Blockchain;
+}
+interface FormattedWalletBalance extends WalletBalance {
+  formatted: string;
+}
+interface Props extends BoxProps {}
+
+function getPriority(blockchain: Blockchain): number {
+  switch (blockchain) {
+    case "Osmosis":
+      return 100;
+    case "Ethereum":
+      return 50;
+    case "Arbitrum":
+      return 30;
+    case "Zilliqa":
+    case "Neo":
+      return 20;
+    default:
+      return -99;
+  }
+}
+
+const WalletPage: React.FC<Props> = (props) => {
+  const { children, ...rest } = props;
+  const balances = useWalletBalances();
+  const prices = usePrices();
+
+  const sortedBalances = useMemo(() => {
+    return balances
+      .filter((balance) => {
+        const priority = getPriority(balance.blockchain);
+        return priority > -99 && balance.amount > 0;
+      })
+      .sort((a, b) => getPriority(b.blockchain) - getPriority(a.blockchain));
+  }, [balances]);
+
+  const rows = sortedBalances.map((balance) => {
+    const usdValue = prices[balance.currency] * balance.amount;
+    const formattedAmount = balance.amount.toFixed();
+    return (
+      <WalletRow
+        className={classes.row}
+        key={balance.currency} 
+        amount={balance.amount}
+        usdValue={usdValue}
+        formattedAmount={formattedAmount}
+      />
+    );
+  });
+
+  return <div {...rest}>{rows}</div>;
+};
